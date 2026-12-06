@@ -900,7 +900,10 @@ def _search_results(main):
     scale = w.window_scale(main.hwnd)
     path = cap.save_png(image)
     try:
-        recognized = _ocr_list_page(path, image, scale)
+        # The search list holds only a few rows, so read it enlarged 2x (cubic) at every scale.
+        # Measured at 150%: at 1x OCR missed a short room name entirely and glued the time onto
+        # other names; at 2x the name and the time came back as separate lines.
+        recognized = cap.ocr(path, zoom=2) if scale >= SMALL_SCALE else _ocr_list_page(path, image, scale)
     finally:
         cap.discard([path])
     if recognized.get("status") != "ok":
@@ -972,10 +975,25 @@ _ICON_PREFIX = re.compile(r"^[0-9oO©@ⓞ●•·나] (?=\S)")
 _GLUED_ICON = re.compile(r"^[0Oo©@ⓞ](?=[A-Z가-힣])")
 _MUTE_SUFFIX = re.compile(r"\s+[%Øø@]$")
 _MEMBER_SUFFIX = re.compile(r"^(?P<name>.*\S)\s+(?P<count>\d{1,4})$")
+# In the room search list the time column can start left of RIGHT_COLUMN, so OCR glues the time
+# onto the name ("가상 모임 오후 12:41", or "가상 모임 오후" with the digits split off).
+_TIME_TAIL = re.compile(r"\s+(?:(?:오전|오후)(?:\s*\d{1,2}[:•·.;]?\d{2})?|\d{1,2}[:•·.;]\d{2}(?:\s*(?:AM|PM))?|"
+                        r"어제|Yesterday|\d{1,2}월\s*\d{1,2}일|\d{4}[.-]\s?\d{1,2}[.-]\s?\d{1,2}\.?)$")
+
+
+def _strip_time_tail(text):
+    """A trailing time is not part of a room name. Stripped at most twice, for "오후" and "12:41"
+    arriving as separate words; a name that is only a time ("오후") has no leading space and stays."""
+    for _ in range(2):
+        stripped = _TIME_TAIL.sub("", text)
+        if stripped == text:
+            break
+        text = stripped
+    return text
 
 
 def _clean_name(raw):
-    name = _MUTE_SUFFIX.sub("", _ICON_PREFIX.sub("", raw))
+    name = _MUTE_SUFFIX.sub("", _ICON_PREFIX.sub("", _strip_time_tail(raw)))
     members = None
     match = _MEMBER_SUFFIX.match(name)
     if match:

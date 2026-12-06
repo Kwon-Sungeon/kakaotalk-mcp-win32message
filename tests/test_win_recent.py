@@ -315,6 +315,22 @@ class RecentMessagesTests(unittest.TestCase):
         self.assertEqual(operations._result_row(rows, "전혀 다른 방"), 2)  # only the unreadable row could be it
         self.assertIsNone(operations._result_row(rows[:2], "전혀 다른 방"))
 
+    def test_a_time_glued_to_a_name_is_stripped(self):
+        self.assertEqual(operations._clean_name("가상 모임 오후 12:41")["name"], "가상 모임")
+        self.assertEqual(operations._clean_name("가상 모임 오후")["name"], "가상 모임")
+        self.assertEqual(operations._clean_name("AB 프로젝트방 오전 9•05")["name"], "AB 프로젝트방")
+        self.assertEqual(operations._clean_name("동아리 단톡방 어제")["name"], "동아리 단톡방")
+        self.assertEqual(operations._clean_name("동아리 단톡방 12월 3일")["name"], "동아리 단톡방")
+        self.assertEqual(operations._clean_name("동아리 단톡방 2026. 11. 3.")["name"], "동아리 단톡방")
+
+    def test_names_that_only_look_like_a_time_stay(self):
+        self.assertEqual(operations._clean_name("오후")["name"], "오후")
+        self.assertEqual(operations._clean_name("토요일 오후 모임")["name"], "토요일 오후 모임")
+        cleaned = operations._clean_name("AB 프로젝트방 12")
+        self.assertEqual((cleaned["name"], cleaned["memberCount"]), ("AB 프로젝트방", 12))
+        cleaned = operations._clean_name("가상 모임 10 오후 3:07")
+        self.assertEqual((cleaned["name"], cleaned["memberCount"]), ("가상 모임", 10))
+
     def test_names_that_differ_by_a_number_are_different_rooms(self):
         self.assertFalse(operations._similar("가상 모임 1", "가상 모임 10"))
         self.assertTrue(operations._similar("가상 모임 열번째 이야", "가상 모임 열번째 이야기방"))
